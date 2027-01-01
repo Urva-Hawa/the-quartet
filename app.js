@@ -9,6 +9,18 @@ const QUALITY_MESSAGES = {
   ok:"Window valid", sample_invalid:"Sampel/timing tidak valid",
   gyro_saturation:"Sensor gyro saturasi", nonperiodic:"Gerakan tidak memenuhi syarat periodik"
 };
+const PIEZO_MESSAGES = {
+  ok:"Kalibrasi valid", relative_floor:"Valid relatif • sebagian sampel di floor",
+  floor_only:"Semua sampel di floor; cek sambungan/respons",
+  uncalibrated:"Belum dikalibrasi", upper_rail:"ADC dekat rail atas",
+  invalid_reference:"Referensi kalibrasi tidak valid", sample_invalid:"Sampel tidak valid"
+};
+const FREQ_MESSAGES = {
+  ok:"Puncak spektral valid 3–12 Hz", below_detection:"Puncak gyro X < 1 °/s",
+  outside_band:"Puncak di luar rentang 3–12 Hz", nonperiodic:"Energi puncak belum memenuhi 50%",
+  no_spectrum:"Tidak ada spektrum terukur", sample_invalid:"Sampel tidak valid",
+  gyro_saturation:"Gyro saturasi"
+};
 function num(v){
   return typeof v==="number" && Number.isFinite(v) ? v:null;
 }
@@ -24,15 +36,49 @@ function sampleFrom(raw){
   if(!raw||typeof raw.rn!=="string"||!raw.rn)throw Error("ID data Antares tidak tersedia.");
   const s={rn:raw.rn,timestamp:typeof raw.timestamp==="string"?raw.timestamp:"Waktu tidak tersedia"};
   for(const k of ["roll","pitch"])s[k]=num(raw[k]);
-  for(const k of ["dyn_accel","gyro_dps","gyro_peak_x_dps","frequency_hz","piezo_pct","piezo_mv","piezo_rms_adc","spectral_share"])s[k]=nonnegative(raw[k]);
-  for(const k of ["sample_valid","frequency_valid","classification_valid","gyro_clipped"])s[k]=bool(raw[k]);
+  for(const k of ["dyn_accel","gyro_dps","gyro_peak_x_dps","frequency_hz","piezo_pct","piezo_mv","piezo_rms_adc","spectral_share","frequency_candidate_hz","piezo_zero_rms_adc","piezo_pct_reference_adc"])s[k]=nonnegative(raw[k]);
+  for(const k of ["sample_valid","frequency_valid","classification_valid","gyro_clipped","piezo_calibrated","piezo_valid"])s[k]=bool(raw[k]);
   for(const k of ["boot_id","session_id","window_index","window_seconds","sampling_rate","sample_count","missed_samples","imu_failures","max_lag_us","raw_log_lost","piezo_rail_low","piezo_rail_high"])s[k]=int(raw[k]);
+  s.piezo_quality=allowed(raw.piezo_quality,Object.keys(PIEZO_MESSAGES));
+  s.frequency_reason=allowed(raw.frequency_reason,Object.keys(FREQ_MESSAGES));
+  s.piezo_profile=allowed(raw.piezo_profile,["SEN0100_RELATIVE"]);
+  if(s.frequency_candidate_hz===null||s.frequency_candidate_hz<0.5||s.frequency_candidate_hz>20)s.frequency_candidate_hz=null;
   s.mode=allowed(raw.mode,[...LABELS,"invalid"]);
   s.quality=allowed(raw.quality,Object.keys(QUALITY_MESSAGES));
   s.subjek=allowed(raw.subjek,["LIVE","S01","S02","S03","S04"]);
   s.kondisi_uji=allowed(raw.kondisi_uji,["live",...LABELS]);
   if(s.frequency_valid!==true||s.frequency_hz===null||s.frequency_hz<3||s.frequency_hz>12)s.frequency_hz=null;
+  // Missing piezo flags from older records never mean a successful measurement.
+  if(!piezoUsable(s))s.piezo_pct=null;
   return s;
+}
+function piezoUsable(s){
+  return s.sample_valid===true && s.sample_count===1000 && s.missed_samples===0 &&
+    s.imu_failures===0 && s.max_lag_us!==null && s.max_lag_us<=4000 &&
+    s.window_seconds===10 && s.sampling_rate===100 && s.piezo_calibrated===true &&
+    s.piezo_valid===true && ["ok","relative_floor"].includes(s.piezo_quality) &&
+    s.piezo_rail_low!==null && s.piezo_rail_low<1000 && s.piezo_rail_high===0 &&
+    s.piezo_pct!==null && s.piezo_pct>=0 && s.piezo_pct<=100 &&
+    s.piezo_zero_rms_adc!==null && s.piezo_pct_reference_adc!==null &&
+    s.piezo_pct_reference_adc<=4095 &&
+    s.piezo_pct_reference_adc-s.piezo_zero_rms_adc>=Math.max(5,s.piezo_zero_rms_adc*.2);
+}
+function piezoStatus(s){
+  if(s.piezo_calibrated===false)return "Belum dikalibrasi";
+  if(s.piezo_quality==="floor_only"||s.piezo_rail_low===1000)return "Semua sampel di floor; cek respons sensor";
+  if(piezoUsable(s))return PIEZO_MESSAGES[s.piezo_quality];
+  return s.piezo_quality && !["ok","relative_floor"].includes(s.piezo_quality)
+    ? PIEZO_MESSAGES[s.piezo_quality] : "Indeks tidak valid / format lama";
+}
+function frequencyStatus(s){
+  let reason=FREQ_MESSAGES[s.frequency_reason];
+  if(!reason)reason=s.frequency_valid?"Puncak spektral valid 3–12 Hz":
+    s.gyro_peak_x_dps!==null&&s.gyro_peak_x_dps<1?"Puncak gyro X < 1 °/s":"Frekuensi tidak valid / belum terdeteksi";
+  if(s.frequency_valid!==true && s.frequency_candidate_hz!==null)
+    reason+=" • kandidat "+s.frequency_candidate_hz.toFixed(1)+" Hz (bukan hasil valid)";
+  if(s.frequency_candidate_hz!==null&&s.spectral_share!==null)
+    reason+=" • energi "+(100*s.spectral_share).toFixed(0)+"%";
+  return reason;
 }
 function checkSample(s){
   if(s.window_seconds!==10||s.sampling_rate!==100||
@@ -64,9 +110,10 @@ function graphValue(s,k){
      s.window_seconds!==10||s.sampling_rate!==100)return null;
   if(["gyro_peak_x_dps","gyro_dps","frequency_hz","roll","pitch"].includes(k)&&s.gyro_clipped!==false)return null;
   if(k==="frequency_hz"&&s.frequency_valid!==true)return null;
+  if(k==="piezo_pct"&&!piezoUsable(s))return null;
   return s[k]??null;
 }
-if(typeof module!=="undefined")module.exports={sampleFrom,checkSample,expectedLabel,graphValue};
+if(typeof module!=="undefined")module.exports={sampleFrom,checkSample,expectedLabel,graphValue,piezoUsable,piezoStatus,frequencyStatus};
 if(typeof document!=="undefined"){
 const $=id=>document.getElementById(id);
 const text=(id,value)=>{$(id).textContent=value;};
@@ -79,7 +126,7 @@ const metadataKey=s=>[s.boot_id,s.session_id,s.subjek,s.kondisi_uji].join("/");
 function endpoint(){
   if(location.hostname.endsWith(".github.io")){
     const configured=String(window.ONLINE_BACKEND||"").trim();
-    if(!configured)throw Error("Isi ONLINE_BACKEND di config.js setelah Render deploy.");
+    if(!configured)throw Error("Isi ONLINE_BACKEND di config.js setelah Cloudflare deploy.");
     const u=new URL(configured);
     if(u.protocol!=="https:")throw Error("Backend harus menggunakan HTTPS.");
     return u.origin+"/antares";
@@ -114,6 +161,7 @@ function reset(){
   chartData=[];records=[];lastSample=null;simIndex=0;simNextAt=0;
   ["peakVal","freqVal","qualityVal","subjectVal","conditionVal","windowVal","sampleVal",
     "dynAccelVal","gyroDpsVal","piezoPctVal","piezoMvVal","rollVal","pitchVal"].forEach(id=>text(id,"—"));
+  text("piezoDetail","Menunggu status kalibrasi");
   text("freqDetail","Rentang analisis 3–12 Hz");text("qualityDetail","Target 100 Hz / 10 detik");
   text("lastUpdate","Data terakhir: —");clearIndicator("Belum ada data");updateCharts();
 }
@@ -122,11 +170,12 @@ function render(s,append,showClassification){
   const val=k=>graphValue(s,k);
   text("peakVal",fmt(val("gyro_peak_x_dps"),1,"°/s"));
   text("freqVal",fmt(val("frequency_hz"),1,"Hz"));
-  text("freqDetail",val("frequency_hz")===null?"Frekuensi tidak valid/tidak terdeteksi":"Puncak spektral 3–12 Hz");
+  text("freqDetail",frequencyStatus(s));
   text("dynAccelVal",fmt(val("dyn_accel"),2,"m/s²"));
   text("gyroDpsVal",fmt(val("gyro_dps"),1,"°/s"));
-  text("piezoPctVal",fmt(val("piezo_pct"),1,"%"));
-  text("piezoMvVal",fmt(val("piezo_mv"),0,"mV")+" (rata-rata)");
+  text("piezoPctVal",val("piezo_pct")===null?"Belum valid":fmt(val("piezo_pct"),1,"%"));
+  text("piezoMvVal",fmt(val("piezo_mv"),0,"mV")+" (rata-rata ADC • bukan amplitudo fisik)");
+  text("piezoDetail",piezoStatus(s)+" • floor "+(s.piezo_rail_low??"—")+"/"+(s.sample_count??"—")+" • RMS "+fmt(s.piezo_rms_adc,2,"ADC"));
   text("rollVal",fmt(val("roll"),1,"°"));text("pitchVal",fmt(val("pitch"),1,"°"));
   text("subjectVal",s.subjek??"—");
   text("conditionVal",s.kondisi_uji??"—");
@@ -167,7 +216,11 @@ function simulate(){
     mode:i<4?LABELS[i]:"invalid",quality:invalid?"sample_invalid":nonperiodic?"nonperiodic":"ok",
     gyro_peak_x_dps:peak,gyro_dps:peak*0.55,dyn_accel:[.18,.60,1.3,2,.7,1.2][i],
     frequency_hz:frequencyValid?5+i:0,spectral_share:frequencyValid?.8:.2,
+    frequency_candidate_hz:frequencyValid?5+i:nonperiodic?1.5:0,
+    frequency_reason:frequencyValid?"ok":invalid?"sample_invalid":nonperiodic?"outside_band":"below_detection",
     piezo_pct:[2,15,30,60,20,20][i],piezo_mv:350,piezo_rms_adc:150,
+    piezo_calibrated:!invalid,piezo_valid:!invalid,piezo_quality:invalid?"uncalibrated":"ok",
+    piezo_profile:"SEN0100_RELATIVE",piezo_zero_rms_adc:5,piezo_pct_reference_adc:200,
     roll:-10+Math.sin(simIndex/3)*i,pitch:20+Math.cos(simIndex/4)*i
   };
   render(sampleFrom(raw),true,true);status("SIMULASI — angka buatan, bukan sensor");
@@ -210,7 +263,7 @@ function csvCell(x){
 function exportCsv(){
   if(!records.length){status("Belum ada window baru untuk diekspor");return;}
   const fields=["source","timestamp","rn","boot_id","session_id","subjek","kondisi_uji","window_index","window_seconds","sampling_rate","sample_count","missed_samples","imu_failures","max_lag_us","raw_log_lost",
-    "dyn_accel","gyro_dps","gyro_peak_x_dps","frequency_hz","spectral_share","piezo_pct","piezo_mv","piezo_rms_adc","piezo_rail_low","piezo_rail_high","roll","pitch","sample_valid","frequency_valid","classification_valid","gyro_clipped","quality","mode","displayed_category","dashboard_reason","method"];
+    "dyn_accel","gyro_dps","gyro_peak_x_dps","frequency_hz","frequency_candidate_hz","frequency_reason","spectral_share","piezo_pct","piezo_mv","piezo_rms_adc","piezo_rail_low","piezo_rail_high","piezo_calibrated","piezo_valid","piezo_quality","piezo_zero_rms_adc","piezo_pct_reference_adc","piezo_profile","roll","pitch","sample_valid","frequency_valid","classification_valid","gyro_clipped","quality","mode","displayed_category","dashboard_reason","method"];
   const csv=[fields.join(","),...records.map(s=>fields.map(k=>csvCell(s[k])).join(","))].join("\n");
   const href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
   const a=document.createElement("a");a.href=href;a.download="smart_tremor_"+(simulated?"SIMULASI":"LIVE")+"_"+Date.now()+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);
@@ -223,6 +276,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   initCharts();
   $("connectBtn").onclick=()=>{
     if(!changeSession())return;accessCode=$("accessCode").value.trim();$("accessCode").value="";
+    if(accessCode&&!/^[A-Za-z0-9]+$/.test(accessCode)){accessCode="";status("Kode demo harus huruf dan angka ASCII.");return;}
     status(accessCode?"Menghubungkan...":"Masukkan kode akses demo");tick();
   };
   $("toggleSimBtn").onclick=()=>{

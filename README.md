@@ -1,84 +1,77 @@
-# Smart Tremor Monitor — versi siap upload
+# Smart Tremor Monitor — pembaruan dashboard firmware MQTT
 
-Paket ini mempertahankan layout pastel, sensor, roll/pitch, grafik 25 sampel, indikator dan CSV. Kodenya untuk demo akademik, bukan alat medis tervalidasi. Baca langkah berikut sebelum upload.
+Paket pembaruan ini khusus untuk firmware baru yang mengirim `gyro_peak_x_dps`, `mode`, `frequency_hz` dan flag validitas per window 10 detik. Ini bukan firmware Arduino, bukan pengganti kalibrasi, dan bukan alat diagnosis medis tervalidasi.
 
-## 1. Persiapan
-- JANGAN upload kode lama yang mengandung access key Antares. Ganti/regenerasi access key yang sudah sempat dibagikan dan perbarui firmware ESP32 serta backend dengan key yang baru. Jangan bagikan key baru melalui chat, repository, atau frontend.
-- Jika pernah terunggah ke GitHub, hapus rahasia dari riwayat Git juga; rotasi key tetap diperlukan.
-- Buka ZIP. Unggah file index.html, app.js, config.js, proxy.py, README.md, dan .gitignore ke root repository yang sudah kamu buat. Jangan upload ZIP sebagai satu file pengganti isinya.
-- Tidak butuh library Python eksternal. Tailwind dan Chart.js dimuat dari CDN melalui internet.
+## 1. Update repository GitHub yang sudah ada
 
-## 2. Hosting backend + website di Render (paling sederhana)
-1. Buka https://render.com/ dan masuk dengan akun GitHub.
-2. New → Web Service. Hubungkan repository smart-tremor-monitor, branch main. Pilih runtime Python. Paket gratis bila tersedia dan sesuai kebutuhan demo.
-3. Build Command: `python -m py_compile proxy.py`
-4. Start Command: `python proxy.py`
-5. Isi Environment Variables, bukan kode:
-   - ANTARES_ACCESS_KEY = access key yang baru (rahasia).
-   - ANTARES_APP_NAME = SmartTremorMonitor (sesuaikan dengan aplikasi sebenarnya).
-   - ANTARES_DEVICE_NAME = smart-tremor-monitor (sesuaikan dengan perangkat sebenarnya).
-   - DEMO_ACCESS_TOKEN = buat kode akses demo acak panjang, berbeda dari key Antares (mis. gunakan generator password; jangan commit atau bagikan publik).
-   - FRONTEND_ORIGIN = https://USERNAME.github.io (isi ketika akan memakai GitHub Pages; tanpa akhir slash dan nama repository).
-6. Deploy. Render memberikan URL HTTPS layanan. Buka URL utama layanan: website sudah tersedia sekaligus dengan proxy. Buka /health untuk mengecek proses server, bukan untuk membuktikan koneksi Antares.
-7. Ketik kode demo pada kolom dashboard, klik Hubungkan. Nyalakan ESP32 dan lihat apakah ID data berubah. Tulisan Antares API aktif tetapi menunggu data baru berarti endpoint merespons, belum membuktikan sensor mengirim data terbaru.
-8. Jika belum berhasil, periksa nama app/device, key baru, log deploy, akses jaringan ESP32, dan endpoint Antares. Hosting gratis dapat mengalami cold start. Kode ini ditujukan untuk demo kecil; bukan sistem produksi.
+1. Ekstrak ZIP. Masuk ke https://github.com/Urva-Hawa/smart-tremor-monitor.
+2. Klik **Add file → Upload files**. Pilih empat file di dalam ZIP: `index.html`, `app.js`, `proxy.py`, `README.md`. Unggah di root, bukan di subfolder. File lama dengan nama sama akan diganti.
+3. Pertahankan `config.js` dan `.gitignore` yang sudah ada. Jika `config.js` belum ada, buat dengan isi `window.ONLINE_BACKEND = "";`.
+4. Klik **Commit changes** ke branch `main`. Karena GitHub Pages sudah diaktifkan dari main /root, tunggu deployment selesai di tab **Actions**.
+5. Buka https://urva-hawa.github.io/smart-tremor-monitor/ . Refresh dengan Ctrl+F5.
+6. Untuk memeriksa tampilan sebelum backend siap, klik **Ganti ke Simulasi**, pilih Normal/Ringan/Sedang/Berat atau data tidak valid. Angka simulasi adalah buatan, bukan pembacaan alat. Setiap kondisi menghasilkan contoh langsung dan setiap 10 detik.
 
-## 3. GitHub Pages (domain tambahan, sesuai arahan dosen)
-- Setelah Render berhasil, edit config.js di GitHub. Isi ONLINE_BACKEND dengan URL HTTPS layanan Render yang benar, mis. "https://nama-layanan.onrender.com" (bukan URL contoh).
-- Pastikan FRONTEND_ORIGIN di Render sesuai domain GitHub Pages kamu. Jangan masukkan access key atau DEMO_ACCESS_TOKEN di config.js.
-- Settings → Pages → Deploy from a branch → main → /(root) → Save.
-- Buka alamat Pages yang muncul. Masukkan kode demo secara langsung (tidak masuk kode website). Tidak perlu memasang Python di HP.
-- Website publik hanya memuat tampilan dan mode simulasi; data live perlu kode demo. Ini hanya proteksi sederhana untuk demonstrasi, bukan autentikasi klinis. Jangan unggah data pribadi/pasien.
+**Keamanan:** repository bersifat publik. Jangan unggah sketch Arduino yang berisi access key, password WiFi, data identitas relawan, atau kode akses demo. Access key yang pernah dibagikan perlu diganti/regenerasi, lalu key baru digunakan di firmware dan backend. Jika key sebelumnya sudah diunggah di GitHub, hapus dari riwayat Git juga. Jangan memasukkan key atau kode demo di config.js.
 
-## 4. Dasar klasifikasi
-Referensi: *Accelerometric Classification of Resting and Postural Tremor Amplitude*, Sensors (2023), 23(20), 8621, https://doi.org/10.3390/s23208621 ; Section 2.3–2.9, Table 2.
+## 2. Hubungkan data sensor asli dengan backend Render
 
-Jurnal: skor asli 0,1,2,3,4 menggunakan rating amplitudo klinis. Prototipe menggabungkan 1–2 sehingga ada empat kategori. Model khusus resting tremor, sensor pergelangan (Wrist Mean Acceleration):
-    TR = 9.522 * T^0.089 - 5.949
-T adalah mean absolute acceleration dalam g setelah pemrosesan sesuai jurnal, BUKAN dyn_accel biasa. Jurnal memakai sensor wrist 100 Hz, trial 20 detik, membuang 2 detik pertama dan bandpass Butterworth orde 6 pada 3–12 Hz untuk metrik percepatan. Konformitas model 77.4% pada dataset validasi JURNAL, bukan akurasi alat ini. Dataset berasal dari pasien; belum tentu berlaku untuk mahasiswa sehat maupun gerakan sukarela.
+GitHub Pages hanya menjalankan HTML/JS, tidak menjalankan proxy.py. Backend Python mengambil data Antares lewat HTTPS, sedangkan ESP32 memublikasikan ringkasan lewat MQTT.
 
-Dengan pembulatan ke skor terdekat (0–4), titik potong 0.5, 2.5 dan 3.5 menghasilkan:
-| Kategori | T (g), pembulatan tampilan | T (m/s²), pembulatan |
-|---|---:|---:|
-| Normal / skor 0 model | < 0.012545 | < 0.1230 |
-| Ringan / skor 1–2 model | 0.012545 hingga < 0.260974 | 0.1230 hingga < 2.5593 |
-| Sedang / skor 3 model | 0.260974 hingga < 0.917161 | 2.5593 hingga < 8.9943 |
-| Berat / skor 4 model | >= 0.917161 | >= 8.9943 |
+1. Masuk ke https://render.com/ memakai GitHub. Pilih New → Web Service, hubungkan repository smart-tremor-monitor (branch main) dan runtime Python. Pilih paket gratis jika tersedia dan memadai untuk demo.
+2. Isi Build Command: `python -m py_compile proxy.py`
+3. Isi Start Command: `python proxy.py`
+4. Isi Environment Variables langsung di Render:
+   - ANTARES_ACCESS_KEY = access key baru (rahasia, sama dengan firmware).
+   - ANTARES_APP_NAME = SmartTremorMonitor (sesuaikan nama aplikasi Antares).
+   - ANTARES_DEVICE_NAME = smart-tremor-monitor (sesuaikan nama perangkat).
+   - DEMO_ACCESS_TOKEN = buat kode acak panjang yang berbeda dari key Antares; jangan dimasukkan ke GitHub.
+   - FRONTEND_ORIGIN = https://urva-hawa.github.io (tanpa nama repo atau slash akhir).
+5. Deploy. Buka URL HTTPS layanan Render. Buka /health untuk mengecek server berjalan (bukan bukti koneksi Antares). Jika sebelumnya layanan sudah terhubung dengan repo, deploy/redeploy commit terbaru.
+6. Edit `config.js` di GitHub dengan URL HTTPS Render yang sebenarnya, misalnya:
 
-Perhitungan internal menggunakan nilai tak dibulatkan. Batas ini adalah hasil turunan matematis dari model jurnal dan adaptasi empat kategori, bukan batas klinis universal.
-Model memerlukan pemeriksaan metode pemilihan sumbu dan filter sesuai skrip penulis (https://doi.org/10.17605/OSF.IO/MP5HA). Firmware asli BELUM tersedia untuk diperiksa. Jangan menamai data dyn_accel sebagai T.
+   ```js
+   window.ONLINE_BACKEND = "https://NAMA-LAYANAN.onrender.com";
+   ```
 
-### Mode 1: Uji prototipe (default, kompatibel data lama)
-Ambang mean 25 sampel unik gyro_dps diambil dari titik tengah mean hasil PPT:
-- Normal < 10.94 °/s
-- Ringan 10.94 sampai < 29.71 °/s
-- Sedang 29.71 sampai < 54.29 °/s
-- Berat >= 54.29 °/s
-Sampel 25 mengikuti ringkasan PPT sebagai usulan. Pengumpulan melalui API setiap 2 detik hanya untuk dashboard, bukan sampling sensor; karena data latest saja, beberapa sampel dapat terlewat. Threshold belum divalidasi dan harus diuji ulang terhadap pengukuran referensi independen. Bukan batas dari jurnal. Piezo hanya pendukung karena respons pilot tidak konsisten.
+   Ganti URL contoh dengan URL milikmu. Commit, tunggu Pages deploy.
+7. Pada dashboard GitHub Pages, masukkan DEMO_ACCESS_TOKEN di kolom Kode akses demo dan klik Hubungkan. Nyalakan ESP32 dengan firmware MQTT terbaru. Dashboard menunggu ID window baru dari Antares sebelum menampilkan kategori live. URL utama Render juga dapat dipakai langsung.
+8. Jika belum berhasil, periksa log deploy, nama app/device, key, origin dan koneksi ESP32. Endpoint /health dan tampilan website bukan bukti MQTT. Hosting gratis dapat mengalami cold start. Proteksi kode demo hanya untuk demonstrasi kecil; bukan autentikasi klinis.
 
-### Mode 2: Model jurnal (opsional, belum aktif pada payload lama)
-Frontend hanya menghitung jika firmware benar-benar menyediakan dua bidang baru:
-    "tremor_mean_accel_g": <mean absolute acceleration hasil pengolahan sesuai jurnal>,
-    "tremor_protocol": "rest_wrist_3_12hz_v1"
-Kedua field harus berasal dari firmware/pipeline yang sudah diperiksa. Jangan menambahkan nilai perkiraan hanya supaya indikator muncul.
-Jika belum ada field, dashboard menampilkan "—" dan penjelasan data yang dibutuhkan. Tidak fallback diam-diam ke nilai gyro. Untuk postural tremor model koefisien berbeda. Firmware perlu diperiksa dan disesuaikan terlebih dahulu. Polling 2 detik (0,5 Hz) tidak dapat menggantikan sinyal sampling 100 Hz dan tidak mampu melakukan filter 3–12 Hz.
-Simulasi menyediakan contoh angka buatan untuk mengetes UI/model; bukan data jurnal atau subjek. Untuk mode gyro, tunggu 25 sampel (sekitar 48–50 detik); mode jurnal bisa langsung diperlihatkan pada simulasi.
+## 3. Klasifikasi dan sumber ilmiah
 
-Referensi hardware dan IoT: Saez et al. (2025), ELENA Project, https://doi.org/10.3390/s25092763. ELENA tidak menetapkan threshold 4 kategori.
+De Fazio et al. (2025), bagian 3.3: https://doi.org/10.1016/j.sintl.2024.100324. Acuan komponen klasifikasi adalah puncak absolut kecepatan sudut giroskop sumbu X, bukan rata-rata gyro_dps atau percepatan mentah.
 
-## 5. Pengujian dan MQTT
-- Tentukan relawan dewasa, persetujuan, prosedur sesuai aturan kampus, posisi resting dan durasi tetap. Gunakan gerakan sukarela terkontrol sebagai simulasi, jangan klaim pasien Parkinson.
-- Kalibrasi sensor, ambil label referensi independen (mis. rekaman video/alat pembanding); jangan menggunakan output indikator untuk menjadi label benar.
-- Gunakan data terpisah untuk kalibrasi dan validasi; laporkan jumlah sampel, kesalahan dan overlap.
-- Bukti MQTT harus berasal dari sketch ESP32 (library MQTT/connect/publish), serial log publish, dan broker/subscriber atau konfirmasi penerimaan yang cocok. Website hanya mengambil data via API HTTPS dan tidak membuktikan protokol ESP32.
-- Saat demo, tunjukkan data sensor asli dari jaringan lain, perubahan ID/waktu, dan status. CSV menyimpan sampel dalam sesi, termasuk kolom source (ANTARES/SIMULASI) dan metode. Unduh sebelum mengganti sumber/metode/kondisi.
+| Indikator prototipe | Gyro X peak (°/s) |
+| --- | --- |
+| Normal (skor 0) | < 10 |
+| Ringan (gabungan skor 1 dan 2) | 10 hingga < 100 |
+| Sedang (skor 3) | 100 hingga < 200 |
+| Berat (skor 4) | ≥ 200 |
 
-## 6. Menjalankan lokal (opsional)
-PowerShell (Windows), dari folder file:
-    $env:ANTARES_ACCESS_KEY = "<key-baru>"
-    $env:DEMO_ACCESS_TOKEN = "<kode-demo-acak>"
-    python proxy.py
-Buka http://127.0.0.1:8000, bukan membuka file HTML langsung. Tanpa konfigurasi, hanya simulasi yang berfungsi. Tidak perlu mengisi config.js untuk mode satu-server/lokal.
+Ini adaptasi empat kategori (termasuk pemilihan batas inklusif 200), bukan reproduksi keseluruhan neural network/persistensi jurnal atau batas klinis universal. Sumbu sensor dan protokol gerak harus konsisten; gerak di sumbu lain mungkin tidak terdeteksi. Normal berarti intensitas rendah pada sumbu yang diukur, tidak berarti bebas penyakit. Piezo, sudut dan getaran merupakan parameter pendukung.
 
-## 7. Hal yang belum diuji
-Kode diuji sintaks dan logika klasifikasi serta respons proxy dengan data tiruan. Belum diuji koneksi Antares asli, firmware ESP32, MQTT broker, atau deployment akun Render/GitHub. Kode tidak mengubah firmware dan belum merupakan validasi klinis.
+Van der Linden et al. (2023), https://doi.org/10.3390/s23208621: acuan rentang analisis 3–12 Hz. Firmware mengusulkan sampling 100 Hz, window 10 detik (1000 sampel), toleransi delay sampling 4000 µs dan gate periodisitas (spectral share ≥ 0.50); pengaturan tersebut merupakan keputusan desain prototipe, bukan klaim angka baku klinis dari jurnal. Pada peak ≥10, frekuensi valid diwajibkan. Untuk peak <10, hasil Normal dapat muncul tanpa frekuensi terdeteksi jika kualitas sampling valid.
+
+ELENA Project (2025), https://doi.org/10.3390/s25092763: pendukung desain wearable IoT. Tidak menetapkan empat ambang ini.
+
+Klasifikasi dilakukan di firmware; dashboard membaca lalu memeriksa konsistensi kategori dan flag kualitas. Format firmware lama, sampel tidak utuh, gyro saturasi, gerakan nonperiodik, atau kategori yang tidak konsisten tidak diberi label Normal. Dashboard tidak mengganti klasifikasi dengan model lama (rata-rata 25 sampel atau ambang akselerasi).
+
+## 4. Pengujian fisik dan pembuktian MQTT
+
+1. Di Arduino IDE, gunakan firmware MQTT terbaru. Install PubSubClient (Nick O'Leary) dan ArduinoJson jika belum ada. Pastikan board dan pin sesuai rangkaian. Isi key dan WiFi secara lokal. Kalibrasi dengan posisi sensor sesuai firmware, jangan digerakkan saat kalibrasi.
+2. Buka Serial Monitor, baud 230400. Gunakan newline. Untuk uji komunikasi, cari log MQTT CONNECT OK, SUBSCRIBE, PUBLISH local-ok dengan rqi, dan respons ACK oneM2M rsc=2001 untuk rqi yang cocok. Cocokkan window dan payload dengan data Antares. PUBLISH local-ok saja belum membuktikan data tersimpan. Jangan tampilkan key, WiFi password atau topic berisi key dalam dokumentasi.
+3. Untuk uji prototipe, gunakan relawan dewasa yang memberi persetujuan sesuai aturan kampus dan gerakan sukarela terkendali. Kode subjek S01–S04 merupakan pseudonim. Contoh perintah `START S01 normal`, `START S01 ringan`, `START S01 sedang`, `START S01 berat`. Setiap sesi firmware mengumpulkan enam window 10 detik (60 detik). Ulangi sesuai rancangan dosen, jeda sesuai kebutuhan. `STOP` membatalkan sesi. `RAW ON` opsional untuk log mentah saat sesi; periksa raw_log_lost.
+4. Kondisi uji adalah label gerak yang ditargetkan, bukan bukti tingkat klinis atau klasifikasi benar. Gunakan rujukan independen (misalnya analisis video atau alat pembanding yang sesuai) untuk menilai kesesuaian; pisahkan data kalibrasi dari validasi. Laporkan window invalid, data hilang dan ketidaksesuaian, bukan hanya keberhasilan. Jangan klaim akurasi klinis atau pasien Parkinson tanpa validasi/izin yang sesuai.
+5. Buka dashboard dari HP di jaringan berbeda (misalnya data seluler), gunakan kode demo. Setelah dashboard mendapat ID data baru, lihat subjek, sesi, window, kategori, kualitas. Screenshot Serial Monitor, data Antares, dan dashboard yang cocok.
+
+## 5. Cara membaca dashboard dan CSV
+
+- Ringkasan data datang per window 10 detik; website polling setiap 2 detik melalui endpoint latest Antares, bukan sinyal mentah 100 Hz. Grafik maksimum 25 window per sesi.
+- ID data pertama saat tersambung dianggap historis. Tunggu window baru. Jika tidak ada window baru >35 detik atau koneksi gagal, kategori tidak dipertahankan sebagai hasil live; angka terakhir mungkin masih terlihat. Waktu di dashboard adalah waktu penyimpanan Antares, bukan waktu pengukuran presisi. Antrian MQTT bisa menunda data.
+- Tombol Unduh CSV mencatat semua window baru yang teramati selama sesi browser, termasuk flag kualitas, mode, kode subjek, kondisi uji, sumber SIMULASI/ANTARES dan alasan klasifikasi. Karena polling latest dapat melewatkan window saat jaringan sibuk, simpan CSV serial firmware sebagai catatan utama. Unduh sebelum mengganti sumber/kondisi simulasi atau menyegarkan halaman.
+- MODE Tidak dinilai artinya klasifikasi tidak layak; bukan Normal dan bukan hilangnya tremor.
+- Untuk menjalankan lokal, gabungkan empat file ini dengan config.js lama. Jalankan proxy.py di folder yang sama. Gunakan environment variables dengan key baru dan token demo; buka http://127.0.0.1:8000. Tanpa konfigurasi backend, simulasi tetap dapat dicoba melalui website.
+
+## 6. Status verifikasi
+
+Paket dirancang untuk format payload firmware terakhir. Tes lokal memeriksa sintaks, logika ambang dan penolakan data tidak valid, serta respons proxy dengan data tiruan. Belum diuji dengan ESP32 fisik, Antares asli, deployment Render/GitHub milik pengguna atau relawan. Tidak mengubah rangkaian dan firmware, tidak merupakan validasi klinis.

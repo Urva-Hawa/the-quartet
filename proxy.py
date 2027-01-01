@@ -15,7 +15,10 @@ HOST = os.getenv("HOST", "0.0.0.0" if os.getenv("PORT") else "127.0.0.1")
 PORT = int(os.getenv("PORT", "8000"))
 BASE = "https://platform.antares.id:8443/~/antares-cse/antares-id"
 FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/config.js": "config.js"}
-PROTOCOL = "rest_wrist_3_12hz_v1"
+MODES = {"normal", "ringan", "sedang", "berat", "invalid"}
+QUALITIES = {"ok", "sample_invalid", "gyro_saturation", "nonperiodic"}
+SUBJECTS = {"LIVE", "S01", "S02", "S03", "S04"}
+CONDITIONS = {"live", "normal", "ringan", "sedang", "berat"}
 
 
 def numeric(v):
@@ -29,6 +32,8 @@ def numeric(v):
 
 
 def parse_data(raw):
+    if not isinstance(raw, dict):
+        raise ValueError("Invalid Antares response")
     cin = raw.get("m2m:cin")
     if not isinstance(cin, dict):
         raise ValueError("Missing content instance")
@@ -40,17 +45,34 @@ def parse_data(raw):
     rn = cin.get("rn")
     if not isinstance(rn, str) or not rn:
         raise ValueError("Missing content identifier")
-    # Whitelist: do not disclose the original Antares record, account, identifiers of
-    # human participants, arbitrary text fields or any credentials.
+    # Forward only the fields needed by the dashboard. Never return arbitrary
+    # Antares content, names, raw topic strings, account keys or passwords.
     safe = {"rn": rn[:128], "timestamp": str(cin.get("ct") or "")[:40]}
-    for name, fallback in (("roll", "roll_deg"), ("pitch", "pitch_deg"),
-                           ("dyn_accel", None), ("gyro_dps", None),
-                           ("piezo_pct", None), ("piezo_mv", None),
-                           ("tremor_mean_accel_g", None)):
+    for name, fallback in (
+        ("roll", "roll_deg"), ("pitch", "pitch_deg"),
+        ("dyn_accel", None), ("gyro_dps", None), ("gyro_peak_x_dps", None),
+        ("frequency_hz", None), ("piezo_pct", None), ("piezo_mv", None),
+        ("piezo_rms_adc", None), ("spectral_share", None)
+    ):
         safe[name] = numeric(obj.get(name, obj.get(fallback) if fallback else None))
-    if safe["piezo_pct"] is None and safe["piezo_mv"] is not None:
-        safe["piezo_pct"] = max(0, min(100, safe["piezo_mv"] / 3300 * 100))
-    safe["tremor_protocol"] = PROTOCOL if obj.get("tremor_protocol") == PROTOCOL else None
+
+    # Do not interpret missing flags in an old firmware record as a valid test.
+    for name in ("sample_valid", "frequency_valid", "classification_valid", "gyro_clipped"):
+        value = obj.get(name)
+        safe[name] = value if type(value) is bool else None
+    for name in ("boot_id", "session_id", "window_index", "window_seconds", "sampling_rate",
+                 "sample_count", "missed_samples", "imu_failures", "max_lag_us",
+                 "raw_log_lost", "piezo_rail_low", "piezo_rail_high"):
+        value = numeric(obj.get(name))
+        safe[name] = int(value) if value is not None and 0 <= value <= 4294967295 and value.is_integer() else None
+    for name, allowed in (("mode", MODES), ("quality", QUALITIES),
+                          ("subjek", SUBJECTS), ("kondisi_uji", CONDITIONS)):
+        value = obj.get(name)
+        safe[name] = value if isinstance(value, str) and value in allowed else None
+
+    # Frequency zero in the firmware means no valid band detection, not 0 Hz measured.
+    if safe["frequency_valid"] is not True or safe["frequency_hz"] is None or not 3 <= safe["frequency_hz"] <= 12:
+        safe["frequency_hz"] = None
     return safe
 
 

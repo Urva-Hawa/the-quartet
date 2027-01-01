@@ -8,17 +8,18 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
 <style>
 body {background:linear-gradient(135deg,#FADCFE 0%,#C7F3F6 35%,#FEFDF9 65%,#A4C6E9 100%);color:#3B3F6B}
-.glass-card {background:rgba(254,253,249,.88);border:1px solid #A4C6E9;backdrop-filter:blur(8px);box-shadow:0 8px 24px rgba(131,139,204,.12)}
+.glass-card {background:rgba(254,253,249,.90);border:1px solid #A4C6E9;backdrop-filter:blur(8px);box-shadow:0 8px 24px rgba(131,139,204,.12)}
 .chart-box {position:relative;height:240px;width:100%}
 [hidden]{display:none!important}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #52589C;outline-offset:2px}
+.metric {font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body class="min-h-screen p-4 sm:p-5">
-<div class="max-w-7xl mx-auto space-y-5">
+<main class="max-w-7xl mx-auto space-y-5">
   <header class="glass-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
     <div><h1 class="text-2xl font-bold tracking-tight text-[#52589C]">Smart Tremor Monitor</h1>
-    <p class="text-sm text-[#6B71A8]">MPU-6050 (Roll, Pitch, Getaran, Rotasi) &amp; Piezoelektrik • Antares IoT</p></div>
+    <p class="text-sm text-[#6B71A8]">MPU6050 &amp; Piezoelektrik • Antares IoT</p></div>
     <div class="flex flex-wrap items-center gap-2.5">
       <span id="statusBadge" class="px-3 py-1 rounded-full text-xs font-semibold bg-[#C7F3F6] border border-[#A4C6E9]" role="status">Belum terhubung</span>
       <button id="toggleSimBtn" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#FEFDF9] hover:bg-[#FADCFE] border border-[#B8AEE3]">Ganti ke Simulasi</button>
@@ -31,41 +32,62 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
         <label class="text-xs font-semibold">Kode akses demo (dari server)<input id="accessCode" type="password" autocomplete="off" class="block mt-1 rounded-lg border border-[#B8AEE3] bg-white px-3 py-2 text-sm" placeholder="Masukkan kode demo"></label>
         <button id="connectBtn" class="rounded-lg bg-[#52589C] text-white text-sm px-4 py-2">Hubungkan</button>
       </div>
-      <label class="text-xs font-semibold">Metode indikator
-        <select id="method" class="block mt-1 rounded-lg border border-[#B8AEE3] bg-white px-3 py-2 text-sm">
-          <option value="pilot">Uji prototipe — rata-rata gyro</option>
-          <option value="journal">Model jurnal 2023 — resting, pergelangan</option>
-        </select>
-      </label>
-      <label id="simControls" class="text-xs font-semibold" hidden>Mode simulasi
+      <label id="simControls" class="text-xs font-semibold" hidden>Kondisi simulasi
         <select id="simMode" class="block mt-1 rounded-lg border border-[#B8AEE3] bg-white px-3 py-2 text-sm">
-          <option value="0">Normal</option><option value="1">Ringan</option><option value="2">Sedang</option><option value="3">Berat</option>
+          <option value="0">Normal</option><option value="1">Ringan</option><option value="2">Sedang</option><option value="3">Berat</option><option value="4">Window tidak valid</option><option value="5">Gerak nonperiodik</option>
         </select>
       </label>
     </div>
-    <p id="methodNote" class="text-xs text-[#52589C]"></p>
-    <p class="text-xs font-medium">Prototipe akademik — indikator intensitas/simulasi, bukan diagnosis atau skor klinis tervalidasi.</p>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 border-t border-[#D9D9ED] pt-3 text-sm">
+      <div><p class="text-xs text-[#6B71A8]">Subjek uji</p><p class="font-semibold" id="subjectVal">—</p></div>
+      <div><p class="text-xs text-[#6B71A8]">Kondisi uji (target)</p><p class="font-semibold" id="conditionVal">—</p></div>
+      <div><p class="text-xs text-[#6B71A8]">Sesi / window</p><p class="font-semibold" id="windowVal">—</p></div>
+      <div><p class="text-xs text-[#6B71A8]">Sampel valid per window</p><p class="font-semibold metric" id="sampleVal">—</p></div>
+    </div>
+    <p class="text-xs font-medium">Prototipe akademik — kategori intensitas dari firmware, bukan diagnosis medis. Data uji tidak boleh memuat identitas pasien.</p>
   </section>
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-    <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#A4C6E9]"><p class="text-xs font-medium text-[#6B71A8]">Getaran Dinamis (dyn_accel)</p><p id="dynAccelVal" class="text-3xl font-bold mt-1 text-[#52589C]">—</p></div>
-    <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#838BCC]"><p class="text-xs font-medium text-[#6B71A8]">Rotasi / Gyro (gyro_dps)</p><p id="gyroDpsVal" class="text-3xl font-bold mt-1 text-[#52589C]">—</p></div>
-    <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#FADCFE]"><p class="text-xs font-medium text-[#6B71A8]">Intensitas Piezo</p><p id="piezoPctVal" class="text-3xl font-bold mt-1 text-[#52589C]">—</p><p id="piezoMvVal" class="text-xs text-[#6B71A8] mt-1">—</p></div>
-    <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#B8AEE3]"><p class="text-xs font-medium text-[#6B71A8]">Mode Tremor (estimasi)</p><p id="modeVal" class="text-2xl font-bold mt-2 uppercase" aria-live="polite">—</p><p id="modeDetail" class="text-xs mt-1 text-[#6B71A8]">Belum ada data</p></div>
+    <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#838BCC]"><p class="text-xs font-medium text-[#6B71A8]">Gyro X peak (parameter klasifikasi)</p><p id="peakVal" class="metric text-3xl font-bold mt-1 text-[#52589C]">—</p><p class="text-xs text-[#6B71A8] mt-1">Puncak absolut per window</p></div>
+    <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#A4C6E9]"><p class="text-xs font-medium text-[#6B71A8]">Frekuensi dominan</p><p id="freqVal" class="metric text-3xl font-bold mt-1 text-[#52589C]">—</p><p id="freqDetail" class="text-xs text-[#6B71A8] mt-1">Rentang analisis 3–12 Hz</p></div>
+    <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#B8AEE3]"><p class="text-xs font-medium text-[#6B71A8]">Mode tremor (estimasi)</p><p id="modeVal" class="text-2xl font-bold mt-2" aria-live="polite">—</p><p id="modeDetail" class="text-xs mt-1 text-[#6B71A8]">Belum ada data</p></div>
+    <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#FADCFE]"><p class="text-xs font-medium text-[#6B71A8]">Kualitas window</p><p id="qualityVal" class="text-lg font-bold mt-2 text-[#52589C]">—</p><p id="qualityDetail" class="text-xs mt-1 text-[#6B71A8]">Target 100 Hz / 10 detik</p></div>
   </div>
-  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-    <div class="glass-card rounded-2xl p-4"><p class="text-xs font-medium text-[#6B71A8]">Roll (Kemiringan Kiri-Kanan)</p><p id="rollVal" class="text-2xl font-bold mt-1 text-[#52589C]">—</p></div>
-    <div class="glass-card rounded-2xl p-4"><p class="text-xs font-medium text-[#6B71A8]">Pitch (Kemiringan Depan-Belakang)</p><p id="pitchVal" class="text-2xl font-bold mt-1 text-[#52589C]">—</p></div>
+  <section class="glass-card rounded-2xl p-4">
+    <h2 class="font-semibold text-sm text-[#52589C] mb-3">Ambang indikator prototipe (De Fazio et al., 2025)</h2>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div class="rounded-xl bg-[#DDEEEA] p-3"><p class="font-semibold text-[#386A5F]">Normal</p><p class="text-xs mt-1">&lt; 10 °/s</p></div>
+      <div class="rounded-xl bg-[#F5EBC7] p-3"><p class="font-semibold text-[#866500]">Ringan</p><p class="text-xs mt-1">10 – &lt; 100 °/s</p></div>
+      <div class="rounded-xl bg-[#FBE4D2] p-3"><p class="font-semibold text-[#A55322]">Sedang</p><p class="text-xs mt-1">100 – &lt; 200 °/s</p></div>
+      <div class="rounded-xl bg-[#F8DDE2] p-3"><p class="font-semibold text-[#AA3452]">Berat</p><p class="text-xs mt-1">≥ 200 °/s</p></div>
+    </div>
+    <p class="text-xs mt-2">Adaptasi skor 1–2 menjadi Ringan; hanya indikator jika kualitas data dan syarat firmware terpenuhi. Normal berarti intensitas rendah pada sumbu yang diukur, bukan kesimpulan kesehatan.</p>
+  </section>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="glass-card rounded-2xl p-4"><p class="text-xs font-medium text-[#6B71A8]">Rata-rata getaran dinamis</p><p id="dynAccelVal" class="metric text-2xl font-bold mt-1 text-[#52589C]">—</p></div>
+    <div class="glass-card rounded-2xl p-4"><p class="text-xs font-medium text-[#6B71A8]">Rata-rata rotasi tiga sumbu</p><p id="gyroDpsVal" class="metric text-2xl font-bold mt-1 text-[#52589C]">—</p></div>
+    <div class="glass-card rounded-2xl p-4"><p class="text-xs font-medium text-[#6B71A8]">Piezo (pendukung)</p><p id="piezoPctVal" class="metric text-2xl font-bold mt-1 text-[#52589C]">—</p><p id="piezoMvVal" class="text-xs text-[#6B71A8] mt-1">—</p></div>
+    <div class="glass-card rounded-2xl p-4"><p class="text-xs font-medium text-[#6B71A8]">Sudut terakhir</p><p class="text-sm mt-1">Roll: <strong id="rollVal">—</strong></p><p class="text-sm">Pitch: <strong id="pitchVal">—</strong></p></div>
   </div>
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-    <div class="glass-card rounded-2xl p-4"><div class="flex flex-wrap items-center justify-between mb-3"><h2 class="text-sm font-semibold text-[#52589C]">Getaran, Rotasi &amp; Piezo</h2><span id="lastUpdate" class="text-xs text-[#6B71A8]">Update: —</span></div><div class="chart-box"><canvas id="tremorChart"></canvas></div></div>
-    <div class="glass-card rounded-2xl p-4"><div class="flex items-center justify-between mb-3"><h2 class="text-sm font-semibold text-[#52589C]">Sudut Roll &amp; Pitch (°)</h2><span class="text-xs text-[#6B71A8]">25 sampel terakhir</span></div><div class="chart-box"><canvas id="angleChart"></canvas></div></div>
-  </div>
+  <section class="space-y-2">
+    <div class="flex flex-wrap justify-between items-center gap-1">
+      <h2 class="text-sm font-semibold text-[#52589C]">Grafik ringkasan window 10 detik</h2>
+      <p id="lastUpdate" class="text-xs">Data terakhir: —</p>
+    </div>
+    <p class="text-xs text-[#6B71A8]">Maksimum 25 window unik yang diterima pada sesi ini (bukan sinyal mentah 100 Hz). Data yang tidak valid ditampilkan sebagai celah.</p>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="glass-card rounded-2xl p-4"><h3 class="text-sm font-semibold text-[#52589C] mb-2">Gyro X peak (°/s)</h3><div class="chart-box"><canvas id="peakChart"></canvas></div></div>
+      <div class="glass-card rounded-2xl p-4"><h3 class="text-sm font-semibold text-[#52589C] mb-2">Frekuensi dominan (Hz)</h3><div class="chart-box"><canvas id="frequencyChart"></canvas></div></div>
+      <div class="glass-card rounded-2xl p-4"><h3 class="text-sm font-semibold text-[#52589C] mb-2">Getaran, rotasi rata-rata &amp; piezo</h3><div class="chart-box"><canvas id="tremorChart"></canvas></div></div>
+      <div class="glass-card rounded-2xl p-4"><h3 class="text-sm font-semibold text-[#52589C] mb-2">Roll &amp; Pitch (°)</h3><div class="chart-box"><canvas id="angleChart"></canvas></div></div>
+    </div>
+  </section>
   <footer class="glass-card rounded-2xl p-4 text-xs">
-    <p><strong>Acuan:</strong> <a class="underline" href="https://doi.org/10.3390/s23208621" target="_blank" rel="noopener">Sensors 2023, 23, 8621, Table 2</a> dan <a class="underline" href="https://doi.org/10.3390/s25092763" target="_blank" rel="noopener">ELENA Project 2025</a>. Ambang uji gyro berasal dari PPT kelompok, bukan dari jurnal.</p>
-    <p class="mt-1">Hanya gunakan data uji anonim, tanpa informasi pribadi atau pasien. Grafik tiap parameter menggunakan satuan masing-masing.</p>
+    <p><strong>Acuan klasifikasi:</strong> <a class="underline" href="https://doi.org/10.1016/j.sintl.2024.100324" target="_blank" rel="noopener">De Fazio et al. (2025), bagian 3.3</a>. Model ambang sederhana, bukan reproduksi neural network dan persistensi pada jurnal.</p>
+    <p class="mt-1"><strong>Acuan pendukung:</strong> <a class="underline" href="https://doi.org/10.3390/s23208621" target="_blank" rel="noopener">Van der Linden et al. (2023)</a> (rentang 3–12 Hz); <a class="underline" href="https://doi.org/10.3390/s25092763" target="_blank" rel="noopener">ELENA Project (2025)</a> (perancangan IoT); <a href="https://doi.org/10.3390/bioengineering12010037" target="_blank" rel="noopener" class="underline">Dattola et al. (2025)</a> (konsep penilaian).</p>
+    <p class="mt-1">Website menerima ringkasan Antares melalui HTTPS; bukti MQTT perlu respons broker pada ESP32. CSV website hanya mencatat window yang terlihat saat polling.</p>
   </footer>
-</div>
+</main>
 <script src="config.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

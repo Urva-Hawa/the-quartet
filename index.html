@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Tremor Monitor</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+<style>
+body {background:linear-gradient(135deg,#FADCFE 0%,#C7F3F6 35%,#FEFDF9 65%,#A4C6E9 100%);color:#3B3F6B}
+.glass-card {background:rgba(254,253,249,.88);border:1px solid #A4C6E9;backdrop-filter:blur(8px);box-shadow:0 8px 24px rgba(131,139,204,.12)}
+.chart-box {position:relative;height:240px;width:100%}
+[hidden]{display:none!important}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #52589C;outline-offset:2px}
+</style>
+</head>
+<body class="min-h-screen p-4 sm:p-5">
+<div class="max-w-7xl mx-auto space-y-5">
+  <header class="glass-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+    <div><h1 class="text-2xl font-bold tracking-tight text-[#52589C]">Smart Tremor Monitor</h1>
+    <p class="text-sm text-[#6B71A8]">MPU-6050 (Roll, Pitch, Getaran, Rotasi) &amp; Piezoelektrik • Antares IoT</p></div>
+    <div class="flex flex-wrap items-center gap-2.5">
+      <span id="statusBadge" class="px-3 py-1 rounded-full text-xs font-semibold bg-[#C7F3F6] border border-[#A4C6E9]" role="status">Belum terhubung</span>
+      <button id="toggleSimBtn" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#FEFDF9] hover:bg-[#FADCFE] border border-[#B8AEE3]">Ganti ke Simulasi</button>
+      <button id="exportCsvBtn" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#838BCC] text-white hover:bg-[#6D75B8]">Unduh CSV</button>
+    </div>
+  </header>
+  <section class="glass-card rounded-2xl p-4 space-y-3">
+    <div class="flex flex-wrap gap-3 items-end">
+      <div id="connectionControls" class="flex flex-wrap gap-2 items-end">
+        <label class="text-xs font-semibold">Kode akses demo (dari server)<input id="accessCode" type="password" autocomplete="off" class="block mt-1 rounded-lg border border-[#B8AEE3] bg-white px-3 py-2 text-sm" placeholder="Masukkan kode demo"></label>
+        <button id="connectBtn" class="rounded-lg bg-[#52589C] text-white text-sm px-4 py-2">Hubungkan</button>
+      </div>
+      <label class="text-xs font-semibold">Metode indikator
+        <select id="method" class="block mt-1 rounded-lg border border-[#B8AEE3] bg-white px-3 py-2 text-sm">
+          <option value="pilot">Uji prototipe — rata-rata gyro</option>
+          <option value="journal">Model jurnal 2023 — resting, pergelangan</option>
+        </select>
+      </label>
+      <label id="simControls" class="text-xs font-semibold" hidden>Mode simulasi
+        <select id="simMode" class="block mt-1 rounded-lg border border-[#B8AEE3] bg-white px-3 py-2 text-sm">
+          <option value="0">Normal</option><option value="1">Ringan</option><option value="2">Sedang</option><option value="3">Berat</option>
+        </select>
+      </label>
+    </div>
+    <p id="methodNote" class="text-xs text-[#52589C]"></p>
+    <p class="text-xs font-medium">Prototipe akademik — indikator intensitas/simulasi, bukan diagnosis atau skor klinis tervalidasi.</p>
+  </section>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#A4C6E9]"><p class="text-xs font-medium text-[#6B71A8]">Getaran Dinamis (dyn_accel)</p><p id="dynAccelVal" class="text-3xl font-bold mt-1 text-[#52589C]">—</p></div>
+    <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#838BCC]"><p class="text-xs font-medium text-[#6B71A8]">Rotasi / Gyro (gyro_dps)</p><p id="gyroDpsVal" class="text-3xl font-bold mt-1 text-[#52589C]">—</p></div>
+    <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#FADCFE]"><p class="text-xs font-medium text-[#6B71A8]">Intensitas Piezo</p><p id="piezoPctVal" class="text-3xl font-bold mt-1 text-[#52589C]">—</p><p id="piezoMvVal" class="text-xs text-[#6B71A8] mt-1">—</p></div>
+    <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#B8AEE3]"><p class="text-xs font-medium text-[#6B71A8]">Mode Tremor (estimasi)</p><p id="modeVal" class="text-2xl font-bold mt-2 uppercase" aria-live="polite">—</p><p id="modeDetail" class="text-xs mt-1 text-[#6B71A8]">Belum ada data</p></div>
+  </div>
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div class="glass-card rounded-2xl p-4"><p class="text-xs font-medium text-[#6B71A8]">Roll (Kemiringan Kiri-Kanan)</p><p id="rollVal" class="text-2xl font-bold mt-1 text-[#52589C]">—</p></div>
+    <div class="glass-card rounded-2xl p-4"><p class="text-xs font-medium text-[#6B71A8]">Pitch (Kemiringan Depan-Belakang)</p><p id="pitchVal" class="text-2xl font-bold mt-1 text-[#52589C]">—</p></div>
+  </div>
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div class="glass-card rounded-2xl p-4"><div class="flex flex-wrap items-center justify-between mb-3"><h2 class="text-sm font-semibold text-[#52589C]">Getaran, Rotasi &amp; Piezo</h2><span id="lastUpdate" class="text-xs text-[#6B71A8]">Update: —</span></div><div class="chart-box"><canvas id="tremorChart"></canvas></div></div>
+    <div class="glass-card rounded-2xl p-4"><div class="flex items-center justify-between mb-3"><h2 class="text-sm font-semibold text-[#52589C]">Sudut Roll &amp; Pitch (°)</h2><span class="text-xs text-[#6B71A8]">25 sampel terakhir</span></div><div class="chart-box"><canvas id="angleChart"></canvas></div></div>
+  </div>
+  <footer class="glass-card rounded-2xl p-4 text-xs">
+    <p><strong>Acuan:</strong> <a class="underline" href="https://doi.org/10.3390/s23208621" target="_blank" rel="noopener">Sensors 2023, 23, 8621, Table 2</a> dan <a class="underline" href="https://doi.org/10.3390/s25092763" target="_blank" rel="noopener">ELENA Project 2025</a>. Ambang uji gyro berasal dari PPT kelompok, bukan dari jurnal.</p>
+    <p class="mt-1">Hanya gunakan data uji anonim, tanpa informasi pribadi atau pasien. Grafik tiap parameter menggunakan satuan masing-masing.</p>
+  </footer>
+</div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

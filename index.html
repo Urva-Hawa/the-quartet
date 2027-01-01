@@ -46,9 +46,19 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
     </div>
     <p class="text-xs font-medium">Prototipe akademik — kategori intensitas dari firmware, bukan diagnosis medis. Data uji tidak boleh memuat identitas pasien.</p>
   </section>
+  <section class="glass-card rounded-2xl p-4">
+    <div class="flex flex-wrap justify-between gap-2"><h2 class="font-semibold text-sm text-[#52589C]">Monitoring cepat (preview 2 detik)</h2><p id="liveStatus" class="text-xs text-[#6B71A8]" role="status">Menunggu preview baru</p></div>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
+      <div><p class="text-xs text-[#6B71A8]">Getaran rata-rata</p><p id="liveDyn" class="text-xl font-bold metric">—</p></div>
+      <div><p class="text-xs text-[#6B71A8]">Rotasi rata-rata</p><p id="liveGyro" class="text-xl font-bold metric">—</p></div>
+      <div><p class="text-xs text-[#6B71A8]">Piezo relatif</p><p id="livePiezo" class="text-xl font-bold metric">—</p></div>
+      <div><p class="text-xs text-[#6B71A8]">Roll / Pitch</p><p id="liveAngle" class="text-xl font-bold metric">—</p></div>
+    </div>
+    <p class="text-xs mt-2">Preview tidak digunakan untuk kategori, frekuensi, grafik riset atau CSV. Di bawah: ringkasan analisis setiap 10 detik.</p>
+  </section>
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
     <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#838BCC]"><p class="text-xs font-medium text-[#6B71A8]">Gyro X peak (parameter klasifikasi)</p><p id="peakVal" class="metric text-3xl font-bold mt-1 text-[#52589C]">—</p><p class="text-xs text-[#6B71A8] mt-1">Puncak absolut per window</p></div>
-    <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#A4C6E9]"><p class="text-xs font-medium text-[#6B71A8]">Frekuensi dominan</p><p id="freqVal" class="metric text-3xl font-bold mt-1 text-[#52589C]">—</p><p id="freqDetail" class="text-xs text-[#6B71A8] mt-1">Rentang analisis 3–12 Hz</p></div>
+    <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#A4C6E9]"><p class="text-xs font-medium text-[#6B71A8]" id="freqLabel">Frekuensi dominan</p><p id="freqVal" class="metric text-3xl font-bold mt-1 text-[#52589C]">—</p><p id="freqDetail" class="text-xs text-[#6B71A8] mt-1">Rentang analisis 3,5–12 Hz</p></div>
     <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#B8AEE3]"><p class="text-xs font-medium text-[#6B71A8]">Mode tremor (estimasi)</p><p id="modeVal" class="text-2xl font-bold mt-2" aria-live="polite">—</p><p id="modeDetail" class="text-xs mt-1 text-[#6B71A8]">Belum ada data</p></div>
     <div class="glass-card rounded-2xl p-4 border-l-4 border-l-[#FADCFE]"><p class="text-xs font-medium text-[#6B71A8]">Kualitas window</p><p id="qualityVal" class="text-lg font-bold mt-2 text-[#52589C]">—</p><p id="qualityDetail" class="text-xs mt-1 text-[#6B71A8]">Target 100 Hz / 10 detik</p></div>
   </div>
@@ -73,21 +83,22 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
       <h2 class="text-sm font-semibold text-[#52589C]">Grafik ringkasan window 10 detik</h2>
       <p id="lastUpdate" class="text-xs">Data terakhir: —</p>
     </div>
-    <p class="text-xs text-[#6B71A8]">Maksimum 25 window unik yang diterima pada sesi ini (bukan sinyal mentah 100 Hz). Data yang tidak valid ditampilkan sebagai celah.</p>
+    <p class="text-xs text-[#6B71A8]">Maksimum 25 window unik yang diterima pada sesi ini (bukan sinyal mentah 100 Hz). Frekuensi valid digambar sebagai garis; kandidat tidak valid sebagai titik segitiga terpisah. Data lain yang tidak valid menjadi celah.</p>
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <div class="glass-card rounded-2xl p-4"><h3 class="text-sm font-semibold text-[#52589C] mb-2">Gyro X peak (°/s)</h3><div class="chart-box"><canvas id="peakChart"></canvas></div></div>
-      <div class="glass-card rounded-2xl p-4"><h3 class="text-sm font-semibold text-[#52589C] mb-2">Frekuensi dominan (Hz)</h3><div class="chart-box"><canvas id="frequencyChart"></canvas></div></div>
+      <div class="glass-card rounded-2xl p-4"><h3 class="text-sm font-semibold text-[#52589C] mb-2">Frekuensi valid &amp; kandidat (Hz)</h3><div class="chart-box"><canvas id="frequencyChart"></canvas></div></div>
       <div class="glass-card rounded-2xl p-4"><h3 class="text-sm font-semibold text-[#52589C] mb-2">Getaran, rotasi rata-rata &amp; piezo</h3><div class="chart-box"><canvas id="tremorChart"></canvas></div></div>
       <div class="glass-card rounded-2xl p-4"><h3 class="text-sm font-semibold text-[#52589C] mb-2">Roll &amp; Pitch (°)</h3><div class="chart-box"><canvas id="angleChart"></canvas></div></div>
     </div>
   </section>
   <footer class="glass-card rounded-2xl p-4 text-xs">
     <p><strong>Acuan klasifikasi:</strong> <a class="underline" href="https://doi.org/10.1016/j.sintl.2024.100324" target="_blank" rel="noopener">De Fazio et al. (2025), bagian 3.3</a>. Model ambang sederhana, bukan reproduksi neural network dan persistensi pada jurnal.</p>
+    <p class="mt-1"><strong>Acuan frekuensi V4:</strong> <a class="underline" href="https://doi.org/10.3390/s19194301" target="_blank" rel="noopener">Luft et al. (2019), Tabel 2</a>: rasio daya 40%, 3,5–12 Hz, ±0,5 Hz. Adaptasi gyro X dan window 10 detik; veto puncak luar band adalah tambahan teknis. Belum validasi klinis.</p>
     <p class="mt-1"><strong>Acuan pendukung:</strong> <a class="underline" href="https://doi.org/10.3390/s23208621" target="_blank" rel="noopener">Van der Linden et al. (2023)</a> (rentang 3–12 Hz); <a class="underline" href="https://doi.org/10.3390/s25092763" target="_blank" rel="noopener">ELENA Project (2025)</a> (perancangan IoT); <a href="https://doi.org/10.3390/bioengineering12010037" target="_blank" rel="noopener" class="underline">Dattola et al. (2025)</a> (konsep penilaian).</p>
     <p class="mt-1">Website menerima ringkasan Antares melalui HTTPS; bukti MQTT perlu respons broker pada ESP32. CSV website hanya mencatat window yang terlihat saat polling.</p>
   </footer>
 </main>
 <script src="config.js"></script>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
